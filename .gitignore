@@ -1,0 +1,15 @@
+# Dados pessoais (banco SQLite e grafos das histórias)
+data/
+
+# Pacotes gerados
+*.zip
+*.tar.gz
+*.db
+*.db-*
+
+# Contém o endereço do servidor
+deploy/enviar-dados.ps1
+
+node_modules/
+.env
+.claude/

@@ -1,0 +1,12 @@
+  # --- STORYBOOK ---
+  # Sem "ports:" de propósito: o acesso é só pelo Nginx Proxy Manager.
+  storybook:
+    build:
+      context: ./storybook
+      dockerfile: Dockerfile
+    container_name: storybook
+    restart: always
+    volumes:
+      - ./storybook/data:/app/data
+    networks:
+      - gamelog-network

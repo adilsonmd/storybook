@@ -1,0 +1,13 @@
+{
+  "name": "storybook-gemini",
+  "version": "1.0.0",
+  "description": "Sistema em grafo para organizar acontecimentos, personagens e locais de histórias com SQLite3 e formato legível por IA.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

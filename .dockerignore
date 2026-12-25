@@ -1,0 +1,6 @@
+data/
+node_modules/
+.git/
+*.log
+README.md
+GRAPH_FORMAT.md
