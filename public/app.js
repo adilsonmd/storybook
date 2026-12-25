@@ -1098,6 +1098,9 @@ function openEdgeModal(defaultSourceId = null) {
           <label for="ed-target">Destino</label>
           <select id="ed-target">${optionsHtml(defaultTarget)}</select>
         </div>
+        <div style="display:flex; justify-content:flex-end; margin:-6px 0 12px;">
+          <button type="button" class="btn btn-sm" id="ed-swap">⇅ Inverter origem e destino</button>
+        </div>
         <div class="form-group">
           <label for="ed-desc">Descrição (opcional)</label>
           <textarea id="ed-desc" placeholder="Explique brevemente o motivo ou contexto desta ligação..."></textarea>
@@ -1111,6 +1114,11 @@ function openEdgeModal(defaultSourceId = null) {
   );
 
   document.getElementById('ed-cancel').onclick = closeModal;
+  document.getElementById('ed-swap').onclick = () => {
+    const source = document.getElementById('ed-source');
+    const target = document.getElementById('ed-target');
+    [source.value, target.value] = [target.value, source.value];
+  };
   document.getElementById('edge-form').onsubmit = async (ev) => {
     ev.preventDefault();
     try {
