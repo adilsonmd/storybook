@@ -371,7 +371,7 @@
         if (this.showEdgeLabels && isHighlighted) {
           const mx = (x1 + x2) / 2;
           const my = (y1 + y2) / 2;
-          ctx.font = 'italic 10.5px Lora, Georgia, serif';
+          ctx.font = 'italic 10.5px "EB Garamond", Georgia, serif';
           const text = e.relation;
           const tw = ctx.measureText(text).width;
           ctx.fillStyle = 'rgba(253, 249, 241, 0.9)';
@@ -425,10 +425,10 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         if (n.type === 'event') {
-          ctx.font = 'bold 12px "Cormorant Garamond", Georgia, serif';
+          ctx.font = 'bold 12px "EB Garamond", Georgia, serif';
           ctx.fillText(String(n.chrono_order || '•'), n.x, n.y + 0.5);
         } else if (n.type === 'character') {
-          ctx.font = 'bold 13px "Cormorant Garamond", Georgia, serif';
+          ctx.font = 'bold 13px "EB Garamond", Georgia, serif';
           ctx.fillText(n.name.charAt(0).toUpperCase(), n.x, n.y + 0.5);
         } else {
           ctx.font = '13px Georgia, serif';
@@ -438,8 +438,8 @@
         // Título abaixo do nó
         const label = n.name.length > 26 ? n.name.slice(0, 24) + '…' : n.name;
         ctx.font = isSelected
-          ? 'bold 13px "Cormorant Garamond", Georgia, serif'
-          : '600 12.5px "Cormorant Garamond", Georgia, serif';
+          ? 'bold 13px "EB Garamond", Georgia, serif'
+          : '600 12.5px "EB Garamond", Georgia, serif';
         const tw = ctx.measureText(label).width;
         ctx.fillStyle = 'rgba(252, 248, 240, 0.92)';
         ctx.fillRect(n.x - tw / 2 - 4, n.y + r + 5, tw + 8, 16);

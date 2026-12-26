@@ -21,8 +21,8 @@
   --forest: #355c45;       /* Local */
   --forest-soft: #e6efe9;
 
-  --font-display: 'Cormorant Garamond', Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
-  --font-body: 'Lora', Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
+  --font-display: 'EB Garamond', Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
+  --font-body: 'EB Garamond', Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
   --font-mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
 
   --radius: 3px;
