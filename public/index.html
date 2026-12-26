@@ -26,6 +26,8 @@
         </button>
 
         <nav class="header-actions" id="header-actions"></nav>
+
+        <div class="account-area" id="account-area" hidden></div>
       </header>
 
       <div class="ornament-rule" aria-hidden="true">
@@ -38,7 +40,7 @@
       <footer class="site-footer">
         <div class="ornament-rule subtle" aria-hidden="true"><span>· · ·</span></div>
         <p>
-          Armazenado localmente em <strong>SQLite3</strong> &amp; sincronizado em formato
+          Cada usuário tem sua própria base <strong>SQLite3</strong>, sincronizada em formato
           <strong>JSON de Grafo</strong> legível por humanos, softwares e IAs.
         </p>
       </footer>
@@ -61,5 +63,6 @@
 
   <script src="/graph.js"></script>
   <script src="/app.js"></script>
+  <script src="/auth.js"></script>
 </body>
 </html>

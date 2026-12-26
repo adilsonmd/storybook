@@ -4,3 +4,7 @@ node_modules/
 *.log
 README.md
 GRAPH_FORMAT.md
+docs/
+test/
+.env
+.claude/

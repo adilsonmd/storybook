@@ -4,102 +4,41 @@
  */
 
 const http = require('node:http');
-const fs = require('node:fs');
 const path = require('node:path');
-const store = require('./db');
+const { loadMasterKey } = require('./lib/crypto');
+const { openAccounts, AccountError } = require('./lib/accounts');
+const { createUserBases } = require('./lib/user-bases');
+const { GraphParseError } = require('./lib/graph-parser');
+const { createAuthRoutes } = require('./lib/routes-auth');
+const {
+  HttpError,
+  AbortedError,
+  setSecurityHeaders,
+  sendJson,
+  sendError,
+  readJsonBody,
+  serveStatic,
+} = require('./lib/http');
 
-const PORT = Number(process.env.PORT) || 3000;
-const PUBLIC_DIR = path.join(__dirname, 'public');
+const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-};
+function handleError(res, method, p, err) {
+  if (err instanceof AbortedError) return res.destroy();
+  if (err instanceof HttpError) return sendError(res, err.status, err.message, err.code, err.headers);
+  if (err instanceof AccountError) return sendError(res, err.status, err.message, err.code);
 
-function sendJson(res, statusCode, payload, extraHeaders = {}) {
-  const body = JSON.stringify(payload, null, 2);
-  res.writeHead(statusCode, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    ...extraHeaders,
-  });
-  res.end(body);
-}
-
-function sendError(res, statusCode, message) {
-  sendJson(res, statusCode, { error: message });
-}
-
-function readJsonBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let totalBytes = 0;
-    const maxBytes = 10 * 1024 * 1024; // 10 MB
-
-    req.on('data', (chunk) => {
-      totalBytes += chunk.length;
-      if (totalBytes > maxBytes) {
-        reject(new Error('Corpo da requisição excede 10 MB.'));
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
-    });
-
-    req.on('end', () => {
-      if (chunks.length === 0) {
-        resolve({});
-        return;
-      }
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-      } catch {
-        reject(new Error('JSON inválido no corpo da requisição.'));
-      }
-    });
-
-    req.on('error', reject);
-  });
-}
-
-function serveStatic(req, res, pathname) {
-  const requested = pathname === '/' ? '/index.html' : pathname;
-  const safePath = path.normalize(requested).replace(/^(\.\.[/\\])+/, '');
-  const fullPath = path.join(PUBLIC_DIR, safePath);
-
-  if (!fullPath.startsWith(PUBLIC_DIR)) {
-    res.writeHead(403);
-    res.end('Acesso negado');
-    return;
+  // Erros de domínio do store: Error simples (sem código) ou GraphParseError
+  if (err instanceof GraphParseError || (err?.constructor === Error && !err.code)) {
+    console.error(`[API] ${method} ${p}:`, err.message);
+    return sendError(res, 400, err.message || 'Erro ao processar requisição.');
   }
 
-  fs.readFile(fullPath, (err, content) => {
-    if (err) {
-      if (err.code === 'ENOENT') {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('Arquivo não encontrado');
-      } else {
-        res.writeHead(500);
-        res.end('Erro interno ao ler arquivo');
-      }
-      return;
-    }
-
-    const ext = path.extname(fullPath).toLowerCase();
-    res.writeHead(200, {
-      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Cache-Control': 'no-cache',
-    });
-    res.end(content);
-  });
+  console.error(`[API] ${method} ${p}: erro inesperado`, err?.code || '', err?.stack || err);
+  if (res.headersSent) return res.end();
+  return sendError(res, 500, 'Erro interno do servidor.', 'internal_error');
 }
 
-async function handleApi(req, res, url) {
+async function handleApi(req, res, url, { auth, userBases }) {
   const method = req.method;
   const p = url.pathname;
 
@@ -109,15 +48,32 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true, database: 'sqlite3', format: 'storybook-graph/v1' });
     }
 
+    // Exigir JSON força o preflight do navegador e barra CSRF
+    const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (MUTATING.has(method) && contentType !== 'application/json') {
+      return sendError(res, 415, 'Envie o conteúdo como application/json.', 'unsupported_media_type');
+    }
+
+    if (await auth.handle(req, res, method, p)) return;
+
+    if (!/^\/api\/(stories|nodes|edges)(\/|$)/.test(p)) {
+      return sendError(res, 404, 'Rota da API não encontrada.');
+    }
+    auth.requireUser(req);
+
+    // Chamar depois de ler o corpo e logo antes do uso: revalida a sessão e
+    // nunca reaproveita uma base que o cache possa ter fechado
+    const userStore = () => userBases.forUser(auth.requireUser(req).id);
+
     // Listar histórias
     if (method === 'GET' && p === '/api/stories') {
-      return sendJson(res, 200, { stories: store.listStories() });
+      return sendJson(res, 200, { stories: userStore().listStories() });
     }
 
     // Criar nova história
     if (method === 'POST' && p === '/api/stories') {
       const body = await readJsonBody(req);
-      const created = store.createStory(body);
+      const created = userStore().createStory(body);
       return sendJson(res, 201, created);
     }
 
@@ -125,7 +81,7 @@ async function handleApi(req, res, url) {
     if (method === 'POST' && p === '/api/stories/import-new') {
       const body = await readJsonBody(req);
       const payload = body.graph || body;
-      const result = store.createStoryFromGraphJson(payload);
+      const result = userStore().createStoryFromGraphJson(payload);
       return sendJson(res, 201, result);
     }
 
@@ -136,18 +92,18 @@ async function handleApi(req, res, url) {
     if (match) {
       const storyId = Number(match[1]);
       if (method === 'GET') {
-        const story = store.getStoryFull(storyId);
+        const story = userStore().getStoryFull(storyId);
         if (!story) return sendError(res, 404, 'História não encontrada.');
         return sendJson(res, 200, story);
       }
       if (method === 'PUT') {
         const body = await readJsonBody(req);
-        const updated = store.updateStory(storyId, body);
+        const updated = userStore().updateStory(storyId, body);
         if (!updated) return sendError(res, 404, 'História não encontrada.');
         return sendJson(res, 200, updated);
       }
       if (method === 'DELETE') {
-        const ok = store.deleteStory(storyId);
+        const ok = userStore().deleteStory(storyId);
         if (!ok) return sendError(res, 404, 'História não encontrada.');
         return sendJson(res, 200, { deleted: true });
       }
@@ -157,7 +113,7 @@ async function handleApi(req, res, url) {
     match = p.match(/^\/api\/stories\/(\d+)\/export$/);
     if (match && method === 'GET') {
       const storyId = Number(match[1]);
-      const doc = store.buildGraphDocument(storyId);
+      const doc = userStore().buildGraphDocument(storyId);
       if (!doc) return sendError(res, 404, 'História não encontrada.');
       const filename = `${doc.story.slug}.graph.json`;
       return sendJson(res, 200, doc, {
@@ -172,7 +128,7 @@ async function handleApi(req, res, url) {
       const body = await readJsonBody(req);
       const mode = body.mode === 'replace' ? 'replace' : 'merge';
       const graphPayload = body.graph || body;
-      const result = store.importGraphIntoStory(storyId, graphPayload, mode);
+      const result = userStore().importGraphIntoStory(storyId, graphPayload, mode);
       return sendJson(res, 200, result);
     }
 
@@ -180,7 +136,7 @@ async function handleApi(req, res, url) {
     match = p.match(/^\/api\/stories\/(\d+)\/sync-from-file$/);
     if (match && method === 'POST') {
       const storyId = Number(match[1]);
-      const result = store.syncStoryFromFile(storyId);
+      const result = userStore().syncStoryFromFile(storyId);
       return sendJson(res, 200, result);
     }
 
@@ -189,7 +145,7 @@ async function handleApi(req, res, url) {
     if (match && method === 'POST') {
       const storyId = Number(match[1]);
       const body = await readJsonBody(req);
-      const node = store.createNode(storyId, body);
+      const node = userStore().createNode(storyId, body);
       return sendJson(res, 201, { node });
     }
 
@@ -198,6 +154,7 @@ async function handleApi(req, res, url) {
     if (match && method === 'POST') {
       const storyId = Number(match[1]);
       const body = await readJsonBody(req);
+      const store = userStore();
       store.reorderEvents(storyId, body.orderedIds);
       return sendJson(res, 200, store.getStoryFull(storyId));
     }
@@ -207,7 +164,7 @@ async function handleApi(req, res, url) {
     if (match && method === 'POST') {
       const storyId = Number(match[1]);
       const body = await readJsonBody(req);
-      const edge = store.createEdge(storyId, body);
+      const edge = userStore().createEdge(storyId, body);
       return sendJson(res, 201, { edge });
     }
 
@@ -217,12 +174,12 @@ async function handleApi(req, res, url) {
       const nodeId = Number(match[1]);
       if (method === 'PUT') {
         const body = await readJsonBody(req);
-        const node = store.updateNode(nodeId, body);
+        const node = userStore().updateNode(nodeId, body);
         if (!node) return sendError(res, 404, 'Elemento não encontrado.');
         return sendJson(res, 200, { node });
       }
       if (method === 'DELETE') {
-        const ok = store.deleteNode(nodeId);
+        const ok = userStore().deleteNode(nodeId);
         if (!ok) return sendError(res, 404, 'Elemento não encontrado.');
         return sendJson(res, 200, { deleted: true });
       }
@@ -234,12 +191,12 @@ async function handleApi(req, res, url) {
       const edgeId = Number(match[1]);
       if (method === 'PUT') {
         const body = await readJsonBody(req);
-        const edge = store.updateEdge(edgeId, body);
+        const edge = userStore().updateEdge(edgeId, body);
         if (!edge) return sendError(res, 404, 'Conexão não encontrada.');
         return sendJson(res, 200, { edge });
       }
       if (method === 'DELETE') {
-        const ok = store.deleteEdge(edgeId);
+        const ok = userStore().deleteEdge(edgeId);
         if (!ok) return sendError(res, 404, 'Conexão não encontrada.');
         return sendJson(res, 200, { deleted: true });
       }
@@ -247,27 +204,92 @@ async function handleApi(req, res, url) {
 
     return sendError(res, 404, 'Rota da API não encontrada.');
   } catch (err) {
-    console.error(`[API] ${method} ${p}:`, err.message);
-    return sendError(res, 400, err.message || 'Erro ao processar requisição.');
+    handleError(res, method, p, err);
   }
 }
 
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-
-  if (url.pathname.startsWith('/api/')) {
-    handleApi(req, res, url);
-    return;
+/** Monta a aplicação sem escutar porta alguma. */
+async function createApp({ dataDir, env = process.env } = {}) {
+  const dir = path.resolve(dataDir || env.DATA_DIR || path.join(__dirname, 'data'));
+  const box = loadMasterKey({ dataDir: dir, env });
+  const accounts = openAccounts({ dataDir: dir, crypto: box, env });
+  let userBases;
+  let admin;
+  try {
+    userBases = createUserBases({ dataDir: dir });
+    admin = await accounts.ensureAdmin();
+    userBases.adoptLegacy(admin.adminId);
+  } catch (err) {
+    userBases?.closeAll();
+    accounts.close();
+    throw err;
   }
 
-  serveStatic(req, res, url.pathname);
-});
+  const context = { auth: createAuthRoutes({ accounts, env }), userBases };
 
-server.listen(PORT, () => {
-  console.log('');
-  console.log('  ✦ StoryBook — Crônicas em Grafo');
-  console.log(`  Servidor ativo em: http://localhost:${PORT}`);
-  console.log(`  Banco SQLite3:     ${store.DB_PATH}`);
-  console.log(`  Arquivos de grafo: ${store.STORIES_JSON_DIR}`);
-  console.log('');
-});
+  const server = http.createServer((req, res) => {
+    setSecurityHeaders(res, env);
+    let url;
+    try {
+      url = new URL(req.url, 'http://localhost');
+    } catch {
+      return sendError(res, 400, 'Endereço inválido.');
+    }
+
+    if (url.pathname.startsWith('/api/')) {
+      handleApi(req, res, url, context);
+      return;
+    }
+
+    serveStatic(req, res, url.pathname);
+  });
+
+  let closing;
+  function close() {
+    closing ??= new Promise((resolve) => {
+      const force = setTimeout(() => server.closeAllConnections(), 5000);
+      force.unref();
+      // server.close só chama de volta depois das requisições em andamento
+      server.close(() => {
+        clearTimeout(force);
+        userBases.closeAll();
+        accounts.close();
+        resolve();
+      });
+      server.closeIdleConnections();
+    });
+    return closing;
+  }
+
+  return { server, close, admin, dataDir: dir };
+}
+
+async function main() {
+  const port = Number(process.env.PORT) || 3000;
+  const app = await createApp();
+
+  app.server.listen(port, () => {
+    console.log('');
+    console.log('  ✦ StoryBook — Crônicas em Grafo');
+    console.log(`  Servidor ativo em: http://localhost:${port}`);
+    console.log(`  Dados:             ${app.dataDir}`);
+    if (app.admin.created) {
+      console.log('  Usuário administrador inicial criado.');
+      if (app.admin.passwordFile) console.log(`  Senha provisória em: ${app.admin.passwordFile}`);
+    }
+    console.log('');
+  });
+
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => app.close().then(() => process.exit(0)));
+  }
+}
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(`Falha ao iniciar: ${err.message}`);
+    process.exit(1);
+  });
+}
+
+module.exports = { createApp };

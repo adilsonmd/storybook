@@ -1,9 +1,9 @@
 # Formato de Grafo JSON (`storybook-graph/v1`)
 
-Cada história registrada no StoryBook é salva no banco SQLite3 (`data/storybook.db`) e automaticamente espelhada em um arquivo JSON legível por humanos, softwares e IAs em:
+Cada usuário tem a própria base SQLite3 (`data/users/<id-do-usuario>/storybook.db`). Cada história é salva nela e automaticamente espelhada em um arquivo JSON legível por humanos, softwares e IAs em:
 
 ```
-data/stories/<slug-da-historia>.graph.json
+data/users/<id-do-usuario>/stories/<slug-da-historia>.graph.json
 ```
 
 ## Estrutura
@@ -68,6 +68,29 @@ data/stories/<slug-da-historia>.graph.json
 3. **Ordem cronológica**: Apenas nós do tipo `"event"` usam `chrono_order` (número, aceita decimais como `2.5` para inserir entre dois eventos) e `chrono_label` (texto livre de data/época).
 4. **Relações (`relation`)**: Texto livre (ex.: `participou_de`, `ocorreu_em`, `conhece`, `precede`, `causou`, `levou_a`, `aliado_de`, `inimigo_de`, `localizado_em`).
 5. **Como importar as novidades**:
-   - **Pelo arquivo em disco**: Edite `data/stories/<slug>.graph.json`, abra a história no navegador → aba **Arquivo JSON / IA** → clique em **Sincronizar alterações do arquivo em disco**.
+   - **Pelo arquivo em disco**: Edite `data/users/<id-do-usuario>/stories/<slug>.graph.json`, abra a história no navegador → aba **Arquivo JSON / IA** → clique em **Sincronizar alterações do arquivo em disco**.
    - **Pela interface web**: Cole ou envie o JSON (completo ou apenas os novos nós/arestas) e clique em **Mesclar com a história**.
-   - **Via API HTTP**: `POST /api/stories/<id>/import` com `{ "mode": "merge", "graph": { ... } }`.
+   - **Via API HTTP**: `POST /api/stories/<id>/import` com `{ "mode": "merge", "graph": { ... } }`. A API exige login com conta aprovada e `Content-Type: application/json`; só alcança as histórias do próprio usuário.
+
+## Validação na importação
+
+**Erros que recusam o arquivo inteiro** (nada é gravado):
+
+- texto que não é JSON (a mensagem informa linha e coluna);
+- raiz que não é um objeto;
+- `format` diferente de `storybook-graph/v1`;
+- `story` que não é um objeto;
+- `nodes` ou `edges` que não são listas;
+- mais de 5.000 nós ou 10.000 arestas;
+- corpo da requisição acima de 4 MB;
+- história com mais de 3 milhões de caracteres no total;
+- objeto no lugar de um texto ou número (ex.: `{"toString": 1}`);
+- modo substituir (`replace`) sem a lista `nodes`.
+
+**Itens ignorados com aviso** (o restante é importado; os avisos vêm em `stats.warnings`, no máximo 200 mais um resumo dos omitidos):
+
+- nó sem nome ou com tipo inválido;
+- ligação sem relação, sem origem ou destino, ou de um elemento com ele mesmo;
+- ligação para uma `key` que não existe no arquivo nem na história.
+
+Uma `key` repetida no arquivo também gera aviso: o item posterior atualiza o anterior quando a `key` está no formato padrão (minúsculas, números, `-` e `_`); fora dele, vira um novo elemento. Ligações idênticas às existentes são puladas. Em um nó já existente, campos ausentes mantêm o valor atual.

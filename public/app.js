@@ -56,12 +56,30 @@ function toast(message, isError = false) {
 }
 
 async function api(url, options = {}) {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Erro HTTP ${res.status}`);
+  const epoch = auth.epoch;
+  // Se a sessão mudou durante o pedido, a promessa nunca resolve: nada antigo é redesenhado.
+  const stale = () => new Promise(() => {});
+  let res;
+  let data;
+  try {
+    res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      ...options,
+    });
+    data = await res.json().catch(() => ({}));
+  } catch (err) {
+    if (epoch !== auth.epoch) return stale();
+    throw err;
+  }
+  if (epoch !== auth.epoch) return stale();
+  if (!res.ok) {
+    const error = new Error(data.error || `Erro HTTP ${res.status}`);
+    error.code = data.code;
+    error.status = res.status;
+    error.retryAfter = res.headers.get('Retry-After');
+    if (handleAuthError(error)) return stale();
+    throw error;
+  }
   return data;
 }
 
@@ -553,7 +571,7 @@ function renderGraphTab(container) {
   const canvas = document.getElementById('graph-canvas');
   destroyGraph();
   const graph = new window.StoryGraphView(canvas, {
-    storageKey: `storybook:graph-pos:${state.current.story.id}`,
+    storageKey: graphStorageKey(state.current.story.id),
     pinned: isGraphPinned(),
     onSelectNode: (node) => {
       state.selectedNodeId = node ? node.id : null;
@@ -775,6 +793,7 @@ async function renderSyncTab(container) {
         `Importação concluída: +${res.stats.nodesAdded} nós, ${res.stats.nodesUpdated} atualizados, +${res.stats.edgesAdded} conexões.`
       );
       renderStoryView(document.getElementById('app-root'));
+      showImportWarnings(res.stats.warnings);
     } catch (err) {
       toast(err.message, true);
     }
@@ -1186,14 +1205,39 @@ function openImportNewStoryModal() {
       toast('História importada com sucesso.');
       closeModal();
       openStory(res.story.story.id);
+      showImportWarnings(res.stats.warnings);
     } catch (err) {
       toast(err.message, true);
     }
   };
 }
 
+// Itens do JSON com problema: o servidor os ignorou ou ajustou.
+function showImportWarnings(warnings) {
+  if (!warnings?.length) return;
+  const limit = 20;
+  openModal(
+    'Avisos da importação',
+    `
+      <p style="margin-top:0;">A importação foi feita, mas confira estes itens do arquivo:</p>
+      <ul class="warning-list">
+        ${warnings
+          .slice(0, limit)
+          .map((w) => `<li><code>${esc(w.path)}</code> — ${esc(w.message)}</li>`)
+          .join('')}
+      </ul>
+      ${warnings.length > limit ? `<p style="font-style:italic; color:var(--ink-muted);">e mais ${warnings.length - limit}</p>` : ''}
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="warn-close">Fechar</button>
+      </div>
+    `
+  );
+  document.getElementById('warn-close').onclick = closeModal;
+}
+
 // ---------------------------------------------------------------------------
-// Inicialização
+// Inicialização (a sessão é verificada em auth.js, que carrega a biblioteca)
 // ---------------------------------------------------------------------------
-document.getElementById('btn-home').addEventListener('click', () => loadLibrary());
-loadLibrary().catch((err) => toast(err.message, true));
+document.getElementById('btn-home').addEventListener('click', () => {
+  if (canUseApp()) loadLibrary();
+});

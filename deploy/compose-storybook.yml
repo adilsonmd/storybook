@@ -6,6 +6,13 @@
       dockerfile: Dockerfile
     container_name: storybook
     restart: always
+    environment:
+      # Fica no arquivo .env ao lado do compose. Gere com: openssl rand -base64 48
+      # Guarde uma cópia: sem ela, as contas não podem mais ser abertas.
+      APP_SECRET: ${STORYBOOK_SECRET:?defina STORYBOOK_SECRET no .env}
+      # O IP real do visitante chega pelo Nginx Proxy Manager
+      TRUST_PROXY: "1"
+      ADMIN_USERNAME: ${STORYBOOK_ADMIN:-admin}
     volumes:
       - ./storybook/data:/app/data
     networks:

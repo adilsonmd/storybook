@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # Substitui os dados do StoryBook no servidor pelos do pacote enviado do PC.
 # Antes de substituir, salva um backup em apps/backups/.
+# Serve só para a base antiga (de antes dos usuários): na primeira partida da
+# versão com login, ela é copiada para a conta do administrador.
 set -euo pipefail
 
 cd "${APPS_DIR:-/home/ubuntu/apps}"
 PACOTE="${1:-storybook-dados.tar.gz}"
 
 [ -f "$PACOTE" ] || { echo "Pacote não encontrado: $PACOTE"; exit 1; }
+if sudo test -f storybook/data/accounts.db; then
+  echo "Este servidor já tem contas de usuário; o pacote antigo não teria efeito. Nada foi alterado."
+  exit 1
+fi
 CONTEUDO="$(tar tzf "$PACOTE")"
 grep -qx 'storybook.db' <<<"$CONTEUDO" || { echo "O pacote não contém storybook.db"; exit 1; }
 

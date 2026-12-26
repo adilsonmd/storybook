@@ -1039,6 +1039,153 @@ html, body {
   border-left-color: #f3c4be;
 }
 
+/* Conta, login e administração de usuários */
+.account-area {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  margin-top: -8px;
+}
+
+.account-area[hidden] {
+  display: none;
+}
+
+.account-name {
+  font-style: italic;
+  margin-right: 6px;
+  overflow-wrap: anywhere;
+}
+
+.account-badge {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--crimson);
+  color: var(--paper);
+  font-size: 0.72rem;
+  line-height: 18px;
+  text-align: center;
+}
+
+.auth-screen {
+  max-width: 440px;
+  margin: 0 auto;
+}
+
+.auth-submit {
+  width: 100%;
+  justify-content: center;
+}
+
+.auth-screen .btn:disabled,
+.user-actions .btn:disabled,
+#password-form .btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.auth-switch {
+  text-align: center;
+}
+
+.folio-box .auth-switch {
+  margin: 12px 0 0;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  padding: 4px;
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  color: var(--crimson);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.folio-box .auth-disclaimer,
+.empty-state .auth-disclaimer {
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+  background: var(--paper-soft);
+  border-left: 3px solid var(--rule-strong);
+  padding: 8px 12px;
+  margin: 0 auto 14px;
+  text-align: left;
+}
+
+.form-error:not(:empty),
+.auth-notice {
+  color: var(--crimson);
+  background: var(--crimson-soft);
+  border: 1px solid rgba(139, 46, 46, 0.28);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+}
+
+.folio-box .form-error {
+  color: var(--crimson);
+}
+
+.folio-box .form-error:empty,
+.form-error:empty {
+  margin: 0;
+}
+
+.auth-notice {
+  text-align: center;
+}
+
+.user-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.user-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--rule);
+}
+
+.user-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-email {
+  font-size: 0.92rem;
+}
+
+.user-meta {
+  font-size: 0.8rem;
+  color: var(--ink-faint);
+  font-style: italic;
+}
+
+.user-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.warning-list {
+  padding-left: 18px;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
 /* Responsividade */
 @media (max-width: 900px) {
   .book-folio {
