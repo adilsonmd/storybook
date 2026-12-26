@@ -89,7 +89,7 @@ function slugify(text, fallback = 'item') {
 }
 
 const TYPE_PREFIX = {
-  event: 'evt',
+  event: 'event',
   character: 'char',
   location: 'loc',
 };
@@ -390,7 +390,11 @@ function createNode(storyId, data, { skipFileSync = false } = {}) {
   const name = String(data.name || '').trim();
   if (!name) throw new Error('O nome/título é obrigatório.');
 
-  const key = ensureUniqueNodeKey(storyId, type, data.key || name);
+  const key = ensureUniqueNodeKey(
+    storyId,
+    type,
+    data.key || `${TYPE_PREFIX[type] || 'node'}-${slugify(name)}`
+  );
   const chronoOrder =
     type === 'event'
       ? data.chrono_order !== undefined && data.chrono_order !== '' && data.chrono_order !== null

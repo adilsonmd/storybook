@@ -872,10 +872,6 @@ function openNodeModal(defaultType = 'event', existing = null) {
               <option value="location" ${type === 'location' ? 'selected' : ''}>Local</option>
             </select>
           </div>
-          <div class="form-group">
-            <label for="nd-key">Identificador (key para IA/JSON)</label>
-            <input id="nd-key" value="${esc(existing?.key || '')}" placeholder="Automático se vazio (ex.: char-elena)" />
-          </div>
         </div>
         <div class="form-group">
           <label for="nd-name">Nome / Título *</label>
@@ -939,7 +935,6 @@ function openNodeModal(defaultType = 'event', existing = null) {
     const orderRaw = document.getElementById('nd-order').value;
     const payload = {
       type: typeSelect.value,
-      key: document.getElementById('nd-key').value.trim() || undefined,
       name: document.getElementById('nd-name').value,
       summary: document.getElementById('nd-summary').value,
       details: document.getElementById('nd-details').value,
